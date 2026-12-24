@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.FlipBuddy" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/fb_dark_deep</item>
+        <item name="android:statusBarColor">@color/fb_dark</item>
+        <item name="android:navigationBarColor">@color/fb_dark_deep</item>
+        <item name="colorPrimary">@color/fb_gold</item>
+        <item name="colorPrimaryDark">@color/fb_dark</item>
+        <item name="colorAccent">@color/fb_gold</item>
+    </style>
+</resources>
