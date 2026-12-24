@@ -31,6 +31,66 @@ jobs:
           yes | "$SDKMGR" --licenses > /dev/null || true
           "$SDKMGR" "platforms;android-34" "build-tools;34.0.0"
 
+      - name: Generate launcher icons from logo
+        run: |
+          python3 -c "import PIL" 2>/dev/null || pip3 install --quiet pillow || pip3 install --quiet --break-system-packages pillow
+          python3 - <<'PY'
+          import os
+          from PIL import Image, ImageDraw
+
+          src = Image.open("assets_src/logo.jpg").convert("RGBA")
+          w, h = src.size
+          side = min(w, h)
+          left, top = (w - side) // 2, (h - side) // 2
+          sq = src.crop((left, top, left + side, top + side))
+
+          # Sample corner background so adaptive icon blends seamlessly
+          bg = sq.getpixel((4, 4))[:3] + (255,)
+          hex_bg = "#{:02X}{:02X}{:02X}".format(*bg[:3])
+          print("Logo size:", (w, h), "Sampled bg:", hex_bg)
+
+          colors_xml = "app/src/main/res/values/colors.xml"
+          with open(colors_xml, "r", encoding="utf-8") as f:
+              cxml = f.read()
+          cxml = cxml.replace("#0A0B0F", hex_bg)
+          with open(colors_xml, "w", encoding="utf-8") as f:
+              f.write(cxml)
+
+          # Adaptive foreground (432x432): logo centered inside 70% safe zone
+          fg_dir = "app/src/main/res/drawable-nodpi"
+          os.makedirs(fg_dir, exist_ok=True)
+          fg = Image.new("RGBA", (432, 432), bg)
+          inner = int(432 * 0.72)
+          sq_fg = sq.resize((inner, inner), Image.LANCZOS)
+          pos = (432 - inner) // 2
+          fg.paste(sq_fg, (pos, pos), sq_fg)
+          fg.save(os.path.join(fg_dir, "ic_launcher_fg.png"))
+
+          # Legacy mipmap square (rounded) & round icons
+          sizes = [("mipmap-mdpi", 48), ("mipmap-hdpi", 72), ("mipmap-xhdpi", 96), ("mipmap-xxhdpi", 144), ("mipmap-xxxhdpi", 192)]
+          for folder, sz in sizes:
+              out_dir = os.path.join("app/src/main/res", folder)
+              os.makedirs(out_dir, exist_ok=True)
+              base = sq.resize((sz, sz), Image.LANCZOS)
+
+              # Rounded-square mask
+              rmask = Image.new("L", (sz * 4, sz * 4), 0)
+              ImageDraw.Draw(rmask).rounded_rectangle((0, 0, sz * 4 - 1, sz * 4 - 1), radius=int(sz * 4 * 0.18), fill=255)
+              rmask = rmask.resize((sz, sz), Image.LANCZOS)
+              sq_out = Image.new("RGBA", (sz, sz), (0, 0, 0, 0))
+              sq_out.paste(base, (0, 0), rmask)
+              sq_out.save(os.path.join(out_dir, "ic_launcher.png"))
+
+              # Circle mask
+              cmask = Image.new("L", (sz * 4, sz * 4), 0)
+              ImageDraw.Draw(cmask).ellipse((0, 0, sz * 4 - 1, sz * 4 - 1), fill=255)
+              cmask = cmask.resize((sz, sz), Image.LANCZOS)
+              rd_out = Image.new("RGBA", (sz, sz), (0, 0, 0, 0))
+              rd_out.paste(base, (0, 0), cmask)
+              rd_out.save(os.path.join(out_dir, "ic_launcher_round.png"))
+          print("Generated adaptive & legacy launcher icons.")
+          PY
+
       - name: Set up Gradle 8.7
         uses: gradle/actions/setup-gradle@v4
         with:
